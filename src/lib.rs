@@ -39,7 +39,10 @@
 //! `find_movie`/`find_series`/`search` return nothing and log a warning
 //! once.
 
-#![cfg_attr(not(test), warn(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
+#![cfg_attr(
+    not(test),
+    warn(clippy::unwrap_used, clippy::expect_used, clippy::panic)
+)]
 
 use std::io::Read;
 use std::sync::{Arc, LazyLock, Once};
@@ -48,8 +51,9 @@ use std::time::{Duration, Instant};
 use async_trait::async_trait;
 use lisek_plugin_api::cache::Cache;
 use lisek_plugin_api::{
-    MediaKind, MetadataProvider, MovieQuery, ProviderCandidate, ProviderEpisode, ProviderError, ProviderImage,
-    ProviderMatch, ProviderSeason, ProviderSeasonDetails, SeriesQuery, extended, net,
+    MediaKind, MetadataProvider, MovieQuery, ProviderCandidate, ProviderEpisode, ProviderError,
+    ProviderImage, ProviderMatch, ProviderSeason, ProviderSeasonDetails, SeriesQuery, extended,
+    net,
 };
 use quick_xml::Reader;
 use quick_xml::events::Event;
@@ -168,7 +172,9 @@ pub struct AnidbCharacter {
 /// it goes into an address.
 fn picture_name(value: &str) -> Option<String> {
     let fine = value.len() <= 64
-        && value.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'))
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'))
         && !value.contains("..")
         && value.contains('.');
     fine.then(|| value.to_owned())
@@ -182,12 +188,16 @@ pub fn plain_description(text: &str) -> String {
     while let Some(at) = rest.find("http") {
         let (before, link) = rest.split_at(at);
         out.push_str(before);
-        let address = link.strip_prefix("https://").or_else(|| link.strip_prefix("http://"));
-        let name = address.filter(|a| a.starts_with("anidb.net/")).and_then(|a| {
-            let (path, after) = a.split_once(" [")?;
-            let (name, after) = after.split_once(']')?;
-            (!path.contains(char::is_whitespace) && !name.is_empty()).then_some((name, after))
-        });
+        let address = link
+            .strip_prefix("https://")
+            .or_else(|| link.strip_prefix("http://"));
+        let name = address
+            .filter(|a| a.starts_with("anidb.net/"))
+            .and_then(|a| {
+                let (path, after) = a.split_once(" [")?;
+                let (name, after) = after.split_once(']')?;
+                (!path.contains(char::is_whitespace) && !name.is_empty()).then_some((name, after))
+            });
         match name {
             Some((name, after)) => {
                 out.push_str(name);
@@ -241,14 +251,22 @@ impl AnidbAnime {
     /// `S2`-like sequel titles aside, aniDB lists the second half of a
     /// season as an anime of its own too, like AniList.
     fn is_second_half(&self) -> bool {
-        self.titles.iter().filter(|t| matches!(t.kind.as_str(), "main" | "official")).any(|t| {
-            let title = t.text.to_lowercase();
-            ["part 2", "part 3", "cour 2", "(2nd cour)"].iter().any(|end| title.ends_with(end))
-        })
+        self.titles
+            .iter()
+            .filter(|t| matches!(t.kind.as_str(), "main" | "official"))
+            .any(|t| {
+                let title = t.text.to_lowercase();
+                ["part 2", "part 3", "cour 2", "(2nd cour)"]
+                    .iter()
+                    .any(|end| title.ends_with(end))
+            })
     }
 
     fn related(&self, kind: &str) -> Option<u64> {
-        self.related.iter().find(|r| r.kind.eq_ignore_ascii_case(kind)).map(|r| r.aid)
+        self.related
+            .iter()
+            .find(|r| r.kind.eq_ignore_ascii_case(kind))
+            .map(|r| r.aid)
     }
 
     fn as_season(&self, number: i32, language: &str) -> ProviderSeason {
@@ -257,7 +275,10 @@ impl AnidbAnime {
             name: self.title_for(language),
             overview: Some(plain_description(&self.description)).filter(|d| !d.is_empty()),
             poster_url: self.poster(),
-            episode_count: self.episode_count.and_then(|n| i32::try_from(n).ok()).filter(|n| *n > 0),
+            episode_count: self
+                .episode_count
+                .and_then(|n| i32::try_from(n).ok())
+                .filter(|n| *n > 0),
             air_year: self.year(),
         }
     }
@@ -293,31 +314,55 @@ impl AnidbAnime {
 
     /// What LisekMovie does not show yet, from the same document.
     fn attach_extended(&self, fields: &mut serde_json::Value) {
-        extended::attach(fields, "relations", json!(self
-            .related
-            .iter()
-            .map(|r| json!({ "relation": r.kind, "anidb_id": r.aid, "title": r.title }))
-            .collect::<Vec<_>>()));
-        extended::attach(fields, "titles", json!(self
-            .titles
-            .iter()
-            .map(|t| json!({ "language": t.lang, "type": t.kind, "title": t.text }))
-            .collect::<Vec<_>>()));
-        extended::attach(fields, "staff", json!(self
-            .creators
-            .iter()
-            .map(|(role, name)| json!({ "role": role, "name": name }))
-            .collect::<Vec<_>>()));
-        extended::attach(fields, "characters", json!(self
-            .characters
-            .iter()
-            .take(50)
-            .map(|c| json!({ "name": c.name, "role": c.role, "voice": c.voice }))
-            .collect::<Vec<_>>()));
-        extended::attach(fields, "facts", json!({
-            "type": self.kind, "episodes": self.episode_count, "start_date": self.start_date,
-            "homepage": self.url, "mal_ids": self.mal_ids,
-        }));
+        extended::attach(
+            fields,
+            "relations",
+            json!(
+                self.related
+                    .iter()
+                    .map(|r| json!({ "relation": r.kind, "anidb_id": r.aid, "title": r.title }))
+                    .collect::<Vec<_>>()
+            ),
+        );
+        extended::attach(
+            fields,
+            "titles",
+            json!(
+                self.titles
+                    .iter()
+                    .map(|t| json!({ "language": t.lang, "type": t.kind, "title": t.text }))
+                    .collect::<Vec<_>>()
+            ),
+        );
+        extended::attach(
+            fields,
+            "staff",
+            json!(
+                self.creators
+                    .iter()
+                    .map(|(role, name)| json!({ "role": role, "name": name }))
+                    .collect::<Vec<_>>()
+            ),
+        );
+        extended::attach(
+            fields,
+            "characters",
+            json!(
+                self.characters
+                    .iter()
+                    .take(50)
+                    .map(|c| json!({ "name": c.name, "role": c.role, "voice": c.voice }))
+                    .collect::<Vec<_>>()
+            ),
+        );
+        extended::attach(
+            fields,
+            "facts",
+            json!({
+                "type": self.kind, "episodes": self.episode_count, "start_date": self.start_date,
+                "homepage": self.url, "mal_ids": self.mal_ids,
+            }),
+        );
     }
 
     fn to_match(&self, language: &str) -> ProviderMatch {
@@ -406,15 +451,22 @@ pub fn parse_anime(xml: &str) -> Result<AnidbAnime, String> {
                     }),
                     (Some("episodes"), "episode") => episode = AnidbEpisode::default(),
                     (Some("episode"), "epno") => {
-                        episode.kind = attr(b"type").and_then(|v| v.parse().ok()).unwrap_or_default();
+                        episode.kind = attr(b"type")
+                            .and_then(|v| v.parse().ok())
+                            .unwrap_or_default();
                     }
                     (Some("episode"), "title") => lang = attr(b"xml:lang").unwrap_or_default(),
                     (Some("creators"), "name") => lang = attr(b"type").unwrap_or_default(),
                     (Some("characters"), "character") => {
-                        character = AnidbCharacter { role: attr(b"type").unwrap_or_default(), ..AnidbCharacter::default() };
+                        character = AnidbCharacter {
+                            role: attr(b"type").unwrap_or_default(),
+                            ..AnidbCharacter::default()
+                        };
                     }
                     (Some("resources"), "resource") => {
-                        resource = attr(b"type").and_then(|v| v.parse().ok()).unwrap_or_default();
+                        resource = attr(b"type")
+                            .and_then(|v| v.parse().ok())
+                            .unwrap_or_default();
                     }
                     _ => {}
                 }
@@ -460,12 +512,16 @@ pub fn parse_anime(xml: &str) -> Result<AnidbAnime, String> {
                             related.title = value;
                         }
                     }
-                    (Some("anime"), Some("url")) => anime.url = Some(value).filter(|u| !u.is_empty()),
+                    (Some("anime"), Some("url")) => {
+                        anime.url = Some(value).filter(|u| !u.is_empty())
+                    }
                     (Some("episode"), Some("epno")) => episode.number = value,
                     (Some("episode"), Some("length")) => episode.minutes = value.parse().ok(),
                     (Some("episode"), Some("airdate")) => episode.air_date = Some(value),
                     (Some("episode"), Some("rating")) => episode.rating = value.parse().ok(),
-                    (Some("episode"), Some("summary")) => episode.summary = Some(value).filter(|v| !v.is_empty()),
+                    (Some("episode"), Some("summary")) => {
+                        episode.summary = Some(value).filter(|v| !v.is_empty())
+                    }
                     (Some("episode"), Some("title")) => {
                         if !value.is_empty() {
                             episode.titles.push((std::mem::take(&mut lang), value));
@@ -477,12 +533,16 @@ pub fn parse_anime(xml: &str) -> Result<AnidbAnime, String> {
                             anime.episodes.push(done);
                         }
                     }
-                    (Some("creators"), Some("name")) => anime.creators.push((std::mem::take(&mut lang), value)),
+                    (Some("creators"), Some("name")) => {
+                        anime.creators.push((std::mem::take(&mut lang), value))
+                    }
                     (Some("character"), Some("name")) => character.name = value,
                     (Some("character"), Some("seiyuu")) => {
                         character.voice.get_or_insert(value);
                     }
-                    (Some("characters"), Some("character")) => anime.characters.push(std::mem::take(&mut character)),
+                    (Some("characters"), Some("character")) => {
+                        anime.characters.push(std::mem::take(&mut character))
+                    }
                     // 2: MyAnimeList (https://wiki.anidb.net/HTTP_API_Definition).
                     (Some("externalentity"), Some("identifier")) if resource == 2 => {
                         anime.mal_ids.extend(value.parse::<u64>().ok());
@@ -611,11 +671,15 @@ impl AnidbClient {
                 if lower.contains("not found") {
                     Ok(None)
                 } else if lower.contains("banned") {
-                    Err(ProviderError::RateLimited { retry_after: Some(BAN_PAUSE) })
+                    Err(ProviderError::RateLimited {
+                        retry_after: Some(BAN_PAUSE),
+                    })
                 } else if lower.contains("client") {
                     Err(ProviderError::Unauthorized)
                 } else {
-                    Err(ProviderError::UnexpectedResponse(format!("aniDB: {message}")))
+                    Err(ProviderError::UnexpectedResponse(format!(
+                        "aniDB: {message}"
+                    )))
                 }
             }
         }
@@ -625,7 +689,11 @@ impl AnidbClient {
     /// itself for season 1, else that many sequels further; films, OVAs and
     /// the second half of a season are passed without counting. `None` when
     /// aniDB has no such season, or `aid` is a later season itself.
-    pub async fn season_entry(&self, aid: u64, season: i32) -> Result<Option<Arc<AnidbAnime>>, ProviderError> {
+    pub async fn season_entry(
+        &self,
+        aid: u64,
+        season: i32,
+    ) -> Result<Option<Arc<AnidbAnime>>, ProviderError> {
         if season < 1 {
             return Ok(None);
         }
@@ -638,7 +706,10 @@ impl AnidbClient {
         let mut seen = vec![aid];
         let mut number = 1;
         while number < season {
-            let Some(next) = anime.related("Sequel").filter(|n| !seen.contains(n) && seen.len() <= MAX_SEQUELS) else {
+            let Some(next) = anime
+                .related("Sequel")
+                .filter(|n| !seen.contains(n) && seen.len() <= MAX_SEQUELS)
+            else {
                 return Ok(None);
             };
             seen.push(next);
@@ -668,7 +739,9 @@ impl AnidbProvider {
         base_url: impl Into<String>,
         interval: Duration,
     ) -> Self {
-        Self { client: AnidbClient::new(&api_key.into(), base_url, interval) }
+        Self {
+            client: AnidbClient::new(&api_key.into(), base_url, interval),
+        }
     }
 }
 
@@ -761,7 +834,10 @@ impl MetadataProvider for AnidbProvider {
         Ok(details
             .season
             .and_then(|s| s.poster_url)
-            .map(|url| ProviderImage { url, ..ProviderImage::default() })
+            .map(|url| ProviderImage {
+                url,
+                ..ProviderImage::default()
+            })
             .into_iter()
             .collect())
     }
@@ -933,9 +1009,16 @@ mod tests {
             .lookup(MediaKind::Series, "69", "en")
             .await
             .unwrap();
-                provider.lookup(MediaKind::Series, "70", "en").await.unwrap();
+        provider
+            .lookup(MediaKind::Series, "70", "en")
+            .await
+            .unwrap();
         assert!(started.elapsed() >= Duration::from_millis(300));
-        assert_eq!(server.received_requests().await.unwrap().len(), 2, "the second answer was a kept one");
+        assert_eq!(
+            server.received_requests().await.unwrap().len(),
+            2,
+            "the second answer was a kept one"
+        );
     }
 
     #[test]
@@ -970,7 +1053,15 @@ mod tests {
         for (aid, xml) in [
             (1, anime_xml(1, "TV Series", "Titan", &sequel(2))),
             (2, anime_xml(2, "Movie", "Titan Film", &sequel(3))),
-            (3, anime_xml(3, "TV Series", "Titan 2", r#"<anime id="2" type="Prequel">before</anime>"#)),
+            (
+                3,
+                anime_xml(
+                    3,
+                    "TV Series",
+                    "Titan 2",
+                    r#"<anime id="2" type="Prequel">before</anime>"#,
+                ),
+            ),
         ] {
             Mock::given(method("GET"))
                 .and(query_param("aid", aid.to_string()))
@@ -981,22 +1072,62 @@ mod tests {
         }
         let provider = AnidbProvider::with_base_url("lisekmovie", server.uri(), Duration::ZERO);
         let first = provider.season_details("1", 1, "pl").await.unwrap();
-        assert_eq!(first.season.unwrap().poster_url.as_deref(), Some("https://cdn-eu.anidb.net/images/main/1.jpg"));
-        let episodes: Vec<_> = first.episodes.iter().map(|e| (e.episode, e.title.as_deref())).collect();
+        assert_eq!(
+            first.season.unwrap().poster_url.as_deref(),
+            Some("https://cdn-eu.anidb.net/images/main/1.jpg")
+        );
+        let episodes: Vec<_> = first
+            .episodes
+            .iter()
+            .map(|e| (e.episode, e.title.as_deref()))
+            .collect();
         assert_eq!(episodes, [(1, Some("First")), (2, Some("Second"))]);
-        assert_eq!((first.episodes[0].rating, first.episodes[0].overview.as_deref()), (Some(8.5), Some("It <starts>.")));
-        let second = provider.season_details("1", 2, "pl").await.unwrap().season.unwrap();
-        assert_eq!((second.number, second.name.as_deref()), (2, Some("Titan 2")));
-        assert_eq!(second.poster_url.as_deref(), Some("https://cdn-eu.anidb.net/images/main/3.jpg"));
-        assert_eq!(provider.season_details("1", 3, "pl").await.unwrap(), ProviderSeasonDetails::default());
+        assert_eq!(
+            (
+                first.episodes[0].rating,
+                first.episodes[0].overview.as_deref()
+            ),
+            (Some(8.5), Some("It <starts>."))
+        );
+        let second = provider
+            .season_details("1", 2, "pl")
+            .await
+            .unwrap()
+            .season
+            .unwrap();
+        assert_eq!(
+            (second.number, second.name.as_deref()),
+            (2, Some("Titan 2"))
+        );
+        assert_eq!(
+            second.poster_url.as_deref(),
+            Some("https://cdn-eu.anidb.net/images/main/3.jpg")
+        );
+        assert_eq!(
+            provider.season_details("1", 3, "pl").await.unwrap(),
+            ProviderSeasonDetails::default()
+        );
         let specials = provider.season_details("1", 0, "pl").await.unwrap();
-        assert_eq!((specials.season, specials.episodes[0].title.as_deref()), (None, Some("Special")));
+        assert_eq!(
+            (specials.season, specials.episodes[0].title.as_deref()),
+            (None, Some("Special"))
+        );
         // Matched to the second season: nothing to count from.
-        assert_eq!(provider.season_details("3", 2, "pl").await.unwrap().season, None);
-        let found = provider.lookup(MediaKind::Series, "1", "pl").await.unwrap().unwrap();
+        assert_eq!(
+            provider.season_details("3", 2, "pl").await.unwrap().season,
+            None
+        );
+        let found = provider
+            .lookup(MediaKind::Series, "1", "pl")
+            .await
+            .unwrap()
+            .unwrap();
         assert_eq!(found.fields["mal_id"], 99);
         assert_eq!(found.fields[extended::KEY]["relations"][0]["anidb_id"], 2);
-        assert_eq!(found.fields[extended::KEY]["characters"][0]["voice"], "Voice");
+        assert_eq!(
+            found.fields[extended::KEY]["characters"][0]["voice"],
+            "Voice"
+        );
     }
 
     #[test]
@@ -1006,14 +1137,29 @@ mod tests {
             <anime id="1"><titles><title xml:lang="en" type="main">T&x;&b;</title></titles><picture>../../evil.jpg?x</picture></anime>"#;
         let anime = parse_anime(xxe).unwrap();
         assert_eq!((anime.titles[0].text.as_str(), anime.picture), ("T", None));
-        assert!(parse_anime(&"<a>".repeat(100_000)).unwrap_err().contains("nested"));
-        for broken in ["", "<anime", "<anime id=\"1\">", "</anime>", "<anime id='x'/>", "plain", "<anime id=\"1\"></titles>"] {
+        assert!(
+            parse_anime(&"<a>".repeat(100_000))
+                .unwrap_err()
+                .contains("nested")
+        );
+        for broken in [
+            "",
+            "<anime",
+            "<anime id=\"1\">",
+            "</anime>",
+            "<anime id='x'/>",
+            "plain",
+            "<anime id=\"1\"></titles>",
+        ] {
             let _ = parse_anime(broken);
         }
         // 20 MB of zeros pack into 20 kB.
         let bomb = gzip(&"0".repeat(MAX_XML + 1));
         assert!(bomb.len() < 100_000);
-        assert!(matches!(decode_body(&bomb, MAX_XML), Err(ProviderError::UnexpectedResponse(_))));
+        assert!(matches!(
+            decode_body(&bomb, MAX_XML),
+            Err(ProviderError::UnexpectedResponse(_))
+        ));
     }
 
     #[tokio::test]
@@ -1024,8 +1170,14 @@ mod tests {
             .mount(&server)
             .await;
         let provider = AnidbProvider::with_base_url("SECRETNAME", server.uri(), Duration::ZERO);
-        assert!(matches!(provider.check().await, Err(ProviderError::RateLimited { retry_after: Some(BAN_PAUSE) })));
-        let offline = AnidbProvider::with_base_url("SECRETNAME", "http://127.0.0.1:9", Duration::ZERO);
+        assert!(matches!(
+            provider.check().await,
+            Err(ProviderError::RateLimited {
+                retry_after: Some(BAN_PAUSE)
+            })
+        ));
+        let offline =
+            AnidbProvider::with_base_url("SECRETNAME", "http://127.0.0.1:9", Duration::ZERO);
         assert!(!format!("{:?}", offline.check().await).contains("SECRETNAME"));
     }
 }
